@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en" data-phase="morning">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mood Sky — Living Weather &amp; AQI Zine</title>
+  <meta name="description" content="A funky, living collage poster for live weather and air quality, powered by Open-Meteo APIs." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Shrikhand&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Hidden SVG screen-print patterns (halftone & newsprint — zero heavy live turbulence filters) -->
+  <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Halftone dot screen-print patterns -->
+      <pattern id="halftone-pink" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+        <circle cx="3" cy="3" r="2.2" fill="#FF2E93" />
+      </pattern>
+      <pattern id="halftone-lime" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(-18)">
+        <circle cx="4" cy="4" r="2.4" fill="#C6F135" />
+      </pattern>
+      <pattern id="halftone-plum" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+        <circle cx="3" cy="3" r="1.8" fill="#2A1138" />
+      </pattern>
+
+      <!-- Newsprint pattern for torn-paper clouds -->
+      <pattern id="newsprint-pattern" width="110" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(-7)">
+        <rect width="110" height="90" fill="none" />
+        <g fill="#2A1138" font-family="Plus Jakarta Sans, sans-serif" font-weight="700">
+          <text x="4" y="13" font-size="8.5" opacity="0.5">DAILY SKY PRESS · NO.24</text>
+          <line x1="4" y1="18" x2="104" y2="18" stroke="#2A1138" stroke-width="1.2" opacity="0.4" />
+          <text x="4" y="30" font-size="6.5" opacity="0.38">BAROMETER FALLING FAST</text>
+          <text x="4" y="40" font-size="6.5" opacity="0.38">GUSTS REPORT FROM EAST</text>
+          <text x="4" y="50" font-size="6.5" opacity="0.34">CLOUD EDITION: CUT HERE</text>
+          <line x1="4" y1="56" x2="104" y2="56" stroke="#2A1138" stroke-width="0.9" stroke-dasharray="3 2" opacity="0.38" />
+          <text x="4" y="69" font-size="9" opacity="0.45">WIND · RAIN · MOOD</text>
+          <text x="4" y="81" font-size="6.5" opacity="0.34">EXTRA EXTRA SKIES SHIFT</text>
+        </g>
+      </pattern>
+    </defs>
+  </svg>
+
+  <!-- Tactile full-page paper grain layer -->
+  <div class="paper-grain-overlay" aria-hidden="true"></div>
+
+  <div class="zine-shell">
+    <!-- ========== MASTHEAD ========== -->
+    <header class="masthead" role="banner">
+      <div class="brand-lockup">
+        <a href="#top" class="brand-wordmark" aria-label="Mood Sky home">
+          <span class="brand-ghost brand-ghost-blue" aria-hidden="true">MOOD SKY</span>
+          <span class="brand-ghost brand-ghost-pink" aria-hidden="true">MOOD SKY</span>
+          <span class="brand-main">MOOD SKY</span>
+        </a>
+        <div class="issue-stamp" aria-hidden="true">
+          <span>LIVE ZINE</span>
+          <span class="stamp-dot">●</span>
+          <span id="phase-stamp">MORNING</span>
+        </div>
+      </div>
+
+      <div class="masthead-controls">
+        <!-- City search with debounced Open-Meteo Geocoding autocomplete -->
+        <div class="search-wrap">
+          <label for="city-search" class="sr-only">Search for a city</label>
+          <input
+            id="city-search"
+            class="search-input"
+            type="search"
+            placeholder="Find a city… (e.g. Tokyo, Mumbai)"
+            autocomplete="off"
+            aria-autocomplete="list"
+            aria-controls="search-results"
+            aria-expanded="false"
+            aria-haspopup="listbox"
+          />
+          <button type="button" id="search-clear" class="search-clear" hidden aria-label="Clear search">×</button>
+          <ul id="search-results" class="search-dropdown" role="listbox" aria-label="City matches" hidden></ul>
+        </div>
+
+        <div class="control-stamps">
+          <button type="button" id="locate-btn" class="stamp-btn stamp-lime" aria-label="Use current location">
+            <span aria-hidden="true">◎</span> LOCATE
+          </button>
+          <button type="button" id="unit-toggle" class="stamp-btn stamp-pink" aria-label="Switch temperature unit" aria-pressed="false">
+            <span class="unit-c">°C</span><span class="unit-sep">/</span><span class="unit-f">°F</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ========== STATUS BANNERS (LOADING / ERROR — NO FAKE DATA) ========== -->
+    <section id="loading-poster" class="status-poster status-loading" role="status" aria-live="polite">
+      <div class="tape-strip tape-top" aria-hidden="true"></div>
+      <div class="status-inner">
+        <!-- Torn-paper clouds slide apart to reveal a sleepy sun waking up (transform + opacity only) -->
+        <div class="loading-stage" aria-hidden="true">
+          <!-- Sleepy sun waking up underneath -->
+          <div class="wake-sun-wrap">
+            <svg class="wake-sun-svg" viewBox="0 0 160 160" width="160" height="160">
+              <g class="wake-rays">
+                <polygon points="80,4 89,28 71,28" fill="#FF2E93" stroke="#2A1138" stroke-width="2.6" stroke-linejoin="round"/>
+                <polygon points="80,156 89,132 71,132" fill="#FF2E93" stroke="#2A1138" stroke-width="2.6" stroke-linejoin="round"/>
+                <polygon points="4,80 28,71 28,89" fill="#C6F135" stroke="#2A1138" stroke-width="2.6" stroke-linejoin="round"/>
+                <polygon points="156,80 132,71 132,89" fill="#C6F135" stroke="#2A1138" stroke-width="2.6" stroke-linejoin="round"/>
+                <polygon points="26,26 49,38 38,49" fill="#FF6B2B" stroke="#2A1138" stroke-width="2.4" stroke-linejoin="round"/>
+                <polygon points="134,26 111,38 122,49" fill="#FF6B2B" stroke="#2A1138" stroke-width="2.4" stroke-linejoin="round"/>
+                <polygon points="26,134 49,122 38,111" fill="#1B4DFF" stroke="#2A1138" stroke-width="2.4" stroke-linejoin="round"/>
+                <polygon points="134,134 111,122 122,111" fill="#1B4DFF" stroke="#2A1138" stroke-width="2.4" stroke-linejoin="round"/>
+              </g>
+              <!-- Off-register print shadow -->
+              <circle cx="85" cy="84" r="42" fill="#1B4DFF" opacity="0.82"/>
+              <circle cx="76" cy="76" r="42" fill="#FF2E93" opacity="0.58"/>
+              <!-- Sun face disc -->
+              <circle cx="80" cy="80" r="42" fill="#FFD23F" stroke="#2A1138" stroke-width="4"/>
+              <circle cx="80" cy="80" r="37" fill="url(#halftone-pink)" opacity="0.22"/>
+              <!-- Sleepy closed eyes -->
+              <g class="sun-face-sleepy">
+                <path d="M58,74 Q66,81 74,74" fill="none" stroke="#2A1138" stroke-width="4" stroke-linecap="round"/>
+                <path d="M86,74 Q94,81 102,74" fill="none" stroke="#2A1138" stroke-width="4" stroke-linecap="round"/>
+                <ellipse cx="80" cy="94" rx="5.5" ry="4.5" fill="#2A1138"/>
+              </g>
+              <!-- Awake cheeky eyes + grin -->
+              <g class="sun-face-awake">
+                <ellipse cx="66" cy="73" rx="6" ry="8.5" fill="#2A1138"/>
+                <circle cx="64" cy="69.5" r="2.2" fill="#FFFDF7"/>
+                <ellipse cx="94" cy="73" rx="6" ry="8.5" fill="#2A1138"/>
+                <circle cx="92" cy="69.5" r="2.2" fill="#FFFDF7"/>
+                <ellipse cx="56" cy="86" rx="7.5" ry="4.5" fill="#FF2E93" opacity="0.72"/>
+                <ellipse cx="104" cy="86" rx="7.5" ry="4.5" fill="#FF2E93" opacity="0.72"/>
+                <path d="M64,89 Q80,108 96,89" fill="#FF2E93" stroke="#2A1138" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Left torn newsprint cloud curtain -->
+          <svg class="cloud-curtain cloud-curtain-left" viewBox="0 0 180 150" aria-hidden="true">
+            <path d="M4,126 L2,82 L18,62 L40,56 L58,30 L96,26 L124,42 L152,44 L170,74 L166,104 L174,124 L148,136 L112,130 L76,138 L36,132 Z" transform="translate(6,6)" fill="#1B4DFF" opacity="0.75"/>
+            <path d="M4,126 L2,82 L18,62 L40,56 L58,30 L96,26 L124,42 L152,44 L170,74 L166,104 L174,124 L148,136 L112,130 L76,138 L36,132 Z" fill="#F6F0E3" stroke="#2A1138" stroke-width="3.6" stroke-linejoin="round"/>
+            <path d="M4,126 L2,82 L18,62 L40,56 L58,30 L96,26 L124,42 L152,44 L170,74 L166,104 L174,124 L148,136 L112,130 L76,138 L36,132 Z" fill="url(#newsprint-pattern)" opacity="0.52"/>
+          </svg>
+
+          <!-- Right torn newsprint cloud curtain -->
+          <svg class="cloud-curtain cloud-curtain-right" viewBox="0 0 180 150" aria-hidden="true">
+            <path d="M10,122 L14,84 L32,52 L64,46 L86,24 L126,28 L148,54 L172,66 L176,108 L162,134 L122,132 L84,138 L46,130 Z" transform="translate(-5,6)" fill="#FF2E93" opacity="0.72"/>
+            <path d="M10,122 L14,84 L32,52 L64,46 L86,24 L126,28 L148,54 L172,66 L176,108 L162,134 L122,132 L84,138 L46,130 Z" fill="#EFE6D3" stroke="#2A1138" stroke-width="3.6" stroke-linejoin="round"/>
+            <path d="M10,122 L14,84 L32,52 L64,46 L86,24 L126,28 L148,54 L172,66 L176,108 L162,134 L122,132 L84,138 L46,130 Z" fill="url(#newsprint-pattern)" opacity="0.52"/>
+          </svg>
+        </div>
+
+        <h1 class="status-title loading-caption" id="loading-caption">Asking the clouds...</h1>
+        <p id="loading-sub" class="status-copy">Fetching live weather &amp; air quality from Open-Meteo.</p>
+      </div>
+    </section>
+
+    <section id="error-poster" class="status-poster status-error" role="alert" hidden>
+      <div class="tape-strip tape-pink" aria-hidden="true"></div>
+      <div class="status-inner">
+        <div class="error-burst" aria-hidden="true">!</div>
+        <h1 id="error-title" class="status-title">The press jammed.</h1>
+        <p id="error-message" class="status-copy">Couldn't reach live weather data. Check your connection and try again.</p>
+        <div class="error-actions">
+          <button type="button" id="retry-btn" class="stamp-btn stamp-electric">↻ TRY AGAIN</button>
+          <button type="button" id="error-locate-btn" class="stamp-btn stamp-lime">◎ USE LOCATION</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== MAIN LIVING POSTER CANVAS ========== -->
+    <main id="poster-canvas" class="poster-canvas" hidden>
+
+      <!-- HERO COLLAGE: LIVING SKY + BIG EXPRESSIVE TEMP + WITTY TIP + AQI CREATURE -->
+      <section class="hero-stage" aria-label="Current sky collage">
+        <!-- Living Sky SVG backdrop fills the stage -->
+        <div id="sky-scene-layer" class="sky-scene-layer" aria-hidden="true"></div>
+
+        <!-- Subtle screen-flash when lightning rips -->
+        <div class="lightning-flash" aria-hidden="true"></div>
+
+        <div class="hero-grid">
+          <!-- LEFT: Location stamp + huge shape-shifting temperature -->
+          <div class="hero-temp-zone">
+            <div class="city-plate">
+              <div class="tape-strip tape-mini" aria-hidden="true"></div>
+              <h1 id="city-name" class="city-name">—</h1>
+              <div class="city-meta">
+                <span id="city-region" class="city-region"></span>
+                <span class="meta-bullet" aria-hidden="true">✦</span>
+                <time id="local-time-stamp" class="local-time-stamp">—</time>
+              </div>
+            </div>
+
+            <div class="hero-temp-wrapper" id="hero-temp-wrapper">
+              <div class="hero-temp-display" id="hero-temp-display" data-morph="calm">
+                <span class="temp-ghost temp-ghost-blue" id="temp-ghost-blue" aria-hidden="true"></span>
+                <span class="temp-ghost temp-ghost-pink" id="temp-ghost-pink" aria-hidden="true"></span>
+                <span class="temp-hero-number" id="temp-hero-number">—</span>
+                <span class="temp-hero-unit" id="temp-hero-unit">°C</span>
+              </div>
+              <!-- Dynamic SVG drips / melt goo / icicles / lightning bolts -->
+              <div id="temp-decor-layer" class="temp-decor-layer" aria-hidden="true"></div>
+            </div>
+
+            <div class="condition-row">
+              <span id="condition-badge" class="condition-badge">—</span>
+              <span id="feels-badge" class="feels-badge">Feels like —</span>
+              <span id="morph-badge" class="morph-badge" aria-hidden="true"></span>
+            </div>
+
+            <!-- Short funny weather note matching live weather (Delhi memes only for Delhi) -->
+            <aside class="tip-cutout" aria-label="Weather note">
+              <span class="pin-dot" aria-hidden="true"></span>
+              <span class="tip-kicker">SKY NOTE</span>
+              <p id="witty-tip" class="witty-tip">—</p>
+            </aside>
+
+            <!-- Separate poor-air alert note (only shown when US AQI >= 101) -->
+            <aside id="air-alert-note" class="air-alert-note" aria-label="Air quality note" hidden>
+              <span class="air-alert-kicker">AIR NOTE</span>
+              <p id="air-alert-text" class="air-alert-text"></p>
+            </aside>
+          </div>
+
+          <!-- RIGHT: AQI Creature torn-paper cutout poster panel -->
+          <aside class="aqi-cutout" id="aqi-cutout" aria-label="Air quality creature and scale">
+            <div class="tape-strip tape-aqi" aria-hidden="true"></div>
+            <div class="aqi-header">
+              <span class="aqi-scale-pill">US AQI</span>
+              <span id="aqi-mood-stamp" class="aqi-mood-stamp">—</span>
+            </div>
+
+            <div class="aqi-body">
+              <div id="aqi-creature-slot" class="aqi-creature-slot"></div>
+              <div class="aqi-score-block">
+                <div class="aqi-number-row">
+                  <span id="aqi-number" class="aqi-number">—</span>
+                  <span class="aqi-max">/ 500</span>
+                </div>
+                <div id="aqi-category" class="aqi-category">—</div>
+                <p id="aqi-quip" class="aqi-quip">—</p>
+              </div>
+            </div>
+
+            <!-- Labeled US AQI EPA scale bar -->
+            <div class="aqi-scale-wrap">
+              <div class="aqi-scale-bar" role="img" aria-label="US AQI scale from 0 Good to 301 plus Hazardous">
+                <span class="seg seg-good" title="0–50 Good"></span>
+                <span class="seg seg-mod" title="51–100 Moderate"></span>
+                <span class="seg seg-sens" title="101–150 Unhealthy for Sensitive Groups"></span>
+                <span class="seg seg-unh" title="151–200 Unhealthy"></span>
+                <span class="seg seg-vunh" title="201–300 Very Unhealthy"></span>
+                <span class="seg seg-haz" title="301+ Hazardous"></span>
+                <span id="aqi-marker" class="aqi-marker" aria-hidden="true"></span>
+              </div>
+              <div class="aqi-scale-labels" aria-hidden="true">
+                <span>0 Good</span>
+                <span>100 Mod</span>
+                <span>150 Sens</span>
+                <span>200 Unh</span>
+                <span>300+ Haz</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ========== 24-HOUR DRAGGABLE TIME RIBBON ========== -->
+      <section class="ribbon-section" aria-label="24-hour weather ribbon">
+        <div class="section-header-strip">
+          <div class="section-title-group">
+            <h2 class="section-title">DRAG THE 24H RIBBON</h2>
+            <span class="section-doodle-note">scrub to warp the whole poster →</span>
+          </div>
+          <button type="button" id="snap-now-btn" class="stamp-btn stamp-electric stamp-small">● BACK TO NOW</button>
+        </div>
+
+        <div class="ribbon-frame">
+          <div class="tape-strip tape-left" aria-hidden="true"></div>
+          <div class="tape-strip tape-right" aria-hidden="true"></div>
+          <div
+            id="ribbon-track"
+            class="ribbon-track"
+            role="slider"
+            tabindex="0"
+            aria-label="Select forecast hour in the next 24 hours"
+            aria-valuemin="0"
+            aria-valuemax="23"
+            aria-valuenow="0"
+            aria-valuetext="Current hour"
+          >
+            <!-- Temperature sparkline SVG across all 24 hours -->
+            <svg id="ribbon-sparkline" class="ribbon-sparkline" viewBox="0 0 1200 72" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <!-- 24 clickable/scrubbable hour slots -->
+            <div id="ribbon-hours" class="ribbon-hours"></div>
+            <!-- Playhead tape marker -->
+            <div id="ribbon-playhead" class="ribbon-playhead" aria-hidden="true">
+              <span class="playhead-flag" id="playhead-flag">NOW</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== PEEL-BACK STICKERS + 7-DAY FORECAST (ASYMMETRIC SPREAD) ========== -->
+      <section class="editorial-spread">
+        <!-- LEFT/MAIN: Peelable sticker sheet -->
+        <div class="sticker-sheet-zone" aria-label="Peelable weather and particle stickers">
+          <div class="section-header-strip">
+            <div class="section-title-group">
+              <h2 class="section-title">PEEL THE STICKERS</h2>
+              <span class="section-doodle-note">tap or press Enter to reveal live readings</span>
+            </div>
+            <button type="button" id="peel-all-btn" class="stamp-btn stamp-lime stamp-small" aria-pressed="false">PEEL ALL</button>
+          </div>
+
+          <div class="sticker-board" id="sticker-board">
+            <!-- Humidity -->
+            <div class="sticker-slot slot-humidity">
+              <button type="button" class="sticker" data-sticker="humidity" aria-pressed="false" aria-label="Peel humidity sticker">
+                <span class="sticker-base base-blue">
+                  <span class="reveal-label">HUMIDITY</span>
+                  <span class="reveal-val" id="val-humidity">—</span>
+                  <span class="reveal-sub" id="sub-humidity">—</span>
+                </span>
+                <span class="sticker-flap flap-lime">
+                  <span class="sticker-front-art" id="art-humidity"></span>
+                  <span class="sticker-title">MUGGY?</span>
+                  <span class="sticker-hint">peel ↗</span>
+                  <span class="sticker-curl" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+
+            <!-- Wind -->
+            <div class="sticker-slot slot-wind">
+              <button type="button" class="sticker" data-sticker="wind" aria-pressed="false" aria-label="Peel wind speed sticker">
+                <span class="sticker-base base-pink">
+                  <span class="reveal-label">WIND</span>
+                  <span class="reveal-val" id="val-wind">—</span>
+                  <span class="reveal-sub" id="sub-wind">—</span>
+                </span>
+                <span class="sticker-flap flap-cream">
+                  <span class="sticker-front-art" id="art-wind"></span>
+                  <span class="sticker-title">BLOWY?</span>
+                  <span class="sticker-hint">peel ↗</span>
+                  <span class="sticker-curl" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+
+            <!-- UV Index -->
+            <div class="sticker-slot slot-uv">
+              <button type="button" class="sticker" data-sticker="uv" aria-pressed="false" aria-label="Peel UV index sticker">
+                <span class="sticker-base base-plum">
+                  <span class="reveal-label">UV INDEX</span>
+                  <span class="reveal-val" id="val-uv">—</span>
+                  <span class="reveal-sub" id="sub-uv">—</span>
+                </span>
+                <span class="sticker-flap flap-tangerine">
+                  <span class="sticker-front-art" id="art-uv"></span>
+                  <span class="sticker-title">FRY METER</span>
+                  <span class="sticker-hint">peel ↗</span>
+                  <span class="sticker-curl" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+
+            <!-- PM2.5 -->
+            <div class="sticker-slot slot-pm25">
+              <button type="button" class="sticker" data-sticker="pm25" aria-pressed="false" aria-label="Peel PM2.5 sticker">
+                <span class="sticker-base base-lime">
+                  <span class="reveal-label">PM2.5</span>
+                  <span class="reveal-val" id="val-pm25">—</span>
+                  <span class="reveal-sub" id="sub-pm25">µg/m³ · fine</span>
+                </span>
+                <span class="sticker-flap flap-pink">
+                  <span class="sticker-front-art" id="art-pm25"></span>
+                  <span class="sticker-title">TINY GRIT</span>
+                  <span class="sticker-hint">peel ↗</span>
+                  <span class="sticker-curl" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+
+            <!-- PM10 -->
+            <div class="sticker-slot slot-pm10">
+              <button type="button" class="sticker" data-sticker="pm10" aria-pressed="false" aria-label="Peel PM10 sticker">
+                <span class="sticker-base base-tangerine">
+                  <span class="reveal-label">PM10</span>
+                  <span class="reveal-val" id="val-pm10">—</span>
+                  <span class="reveal-sub" id="sub-pm10">µg/m³ · coarse</span>
+                </span>
+                <span class="sticker-flap flap-blue">
+                  <span class="sticker-front-art" id="art-pm10"></span>
+                  <span class="sticker-title">CHUNKY DUST</span>
+                  <span class="sticker-hint">peel ↗</span>
+                  <span class="sticker-curl" aria-hidden="true"></span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: 7-day forecast torn ticket stub -->
+        <aside class="forecast-zone" aria-label="7-day forecast">
+          <div class="forecast-ticket">
+            <div class="tape-strip tape-forecast" aria-hidden="true"></div>
+            <div class="forecast-header">
+              <h2 class="section-title">7-DAY LINEUP</h2>
+              <span class="ticket-no">LIVE WEEK</span>
+            </div>
+            <ul id="forecast-list" class="forecast-list" role="list"></ul>
+            <!-- Interactive selected-day torn ticket strip -->
+            <div id="day-detail-panel" class="day-detail-panel" hidden></div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ========== COLOPHON FOOTER ========== -->
+      <footer class="zine-footer" role="contentinfo">
+        <div class="footer-stamp">
+          <strong>MOOD SKY</strong> · Screen-printed live in code with SVG, CSS &amp; JS.
+        </div>
+        <div class="footer-sources">
+          Weather, geocoding &amp; air quality: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Scale: <strong>US AQI (EPA 0–500)</strong>
+          <span id="last-updated-note" class="last-updated-note"></span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script src="art.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
